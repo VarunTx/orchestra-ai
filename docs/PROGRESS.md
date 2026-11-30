@@ -415,3 +415,32 @@ Direction changed: Orchestra AI now leads with reviewing coding-agent sessions (
 - With the owner's approval, created the public repository [VarunTx/orchestra-review](https://github.com/VarunTx/orchestra-review). It was built with `git subtree split --prefix=review` from this repository. Its 3 commits carry over with their messages, minus the `Co-Authored-By: Claude` lines, which the owner's global instructions now forbid. This repository's pushed history was not rewritten.
 - The new repository adds an MIT licence, PyPI metadata, a pytest dev extra, CI (Python 3.11–3.13 on Linux, 3.13 on macOS) and `docs/design.md`. Locally, 25 tests pass under Python 3.15 in a fresh virtual environment.
 - Removed `review/` and its CI step from this repository. The README leads with the control plane again and points to the new repository, and `docs/plans/agent-session-review.md` is now a pointer. The entries above remain the record of the first slices.
+
+### Kubernetes deployment, verified in CI — November 30, 2026
+
+- Added Kustomize manifests (`deploy/k8s/`) for the full stack:
+  - PostgreSQL as a StatefulSet with a persistent volume claim;
+  - Valkey, Conductor (same pinned digest as Compose), the API, the workers and the web dashboard as Deployments, with readiness and liveness probes and resource requests and limits;
+  - the API waits for Conductor with an init container;
+  - the API, workers and web run as non-root.
+- `deploy/k8s/kind-up.sh` goes from a clean clone to a running kind cluster: it generates `.env` if missing, builds and loads the two images, creates the Secret from `.env` and the Conductor ConfigMap from `infra/conductor.properties`, applies the manifests and waits for every rollout.
+- `scripts/k8s_recovery.py` repeats the Compose crash checks with pods: workers scaled to zero, a worker pod force-deleted mid-task, and a Conductor pod deleted.
+- Added a `kubernetes` job to GitHub Actions that runs all of this on a kind cluster.
+- **Found on the first CI run:** Kubernetes injects variables for each Service. The Service named `postgres` set `POSTGRES_PORT=tcp://<ip>:5432`, which `infra/conductor.properties` read as its port, so Conductor built an invalid JDBC URL. Every pod now sets `enableServiceLinks: false`.
+
+### Executed verification
+
+- GitHub Actions run 46479280580 on branch `kubernetes-deploy`: the `verify` job (Compose) and the new `kubernetes` job both passed.
+- `kind-up.sh` took 118 s, building the images and bringing up all six services. The smoke and recovery tests took 176 s.
+- **Smoke:** success with 1 analysis attempt; fail-once recovery with 2; exhaustion with 3; manual retry; terminate; status filtering.
+- **Recovery on Kubernetes:**
+  - queued durably with no worker pod, completed after workers returned;
+  - a worker pod killed mid-task was retried by Conductor (retryCount > 0) and the workflow completed;
+  - completed history survived a Conductor pod restart.
+
+### Not verified
+
+- No managed cluster: GKE or other cloud Kubernetes has not been used.
+- No ingress or TLS: the dashboard is reached through `kubectl port-forward`.
+- Single replicas only; no HorizontalPodAutoscaler or PodDisruptionBudget.
+- The MCP service from the Compose `mcp` profile is not part of the Kubernetes manifests.

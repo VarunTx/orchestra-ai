@@ -57,6 +57,28 @@ docker compose --profile mcp up -d --build --wait mcp
 See [docs/MCP.md](docs/MCP.md). The default deployment is this local stack; the
 VM profile in [docs/DEPLOY_FREE.md](docs/DEPLOY_FREE.md) is optional.
 
+## Run on Kubernetes
+
+The same stack runs on Kubernetes from Kustomize manifests in [`deploy/k8s/`](deploy/k8s/):
+- PostgreSQL as a StatefulSet with a persistent volume;
+- Valkey, Conductor, the API, the workers and the dashboard as Deployments, each with health probes and resource limits.
+
+One command takes a clean clone to a running kind cluster. It needs Docker, kind and kubectl.
+
+```sh
+sh deploy/k8s/kind-up.sh
+kubectl -n orchestra-ai port-forward svc/web 3000     # dashboard at http://localhost:3000
+```
+
+The script creates the Secret from your private `.env` and the Conductor config from `infra/conductor.properties`, so neither is copied into the manifests.
+
+Every push runs this in CI (the `kubernetes` job): it deploys to a fresh kind cluster, runs the real-engine smoke test, then runs [`scripts/k8s_recovery.py`](scripts/k8s_recovery.py):
+- workflows queued while no worker pod is running complete once workers return;
+- a worker pod force-killed mid-task is retried by Conductor, and the workflow completes;
+- completed history survives a Conductor pod restart.
+
+In CI, building the images and bringing all six services up takes about 2 minutes, and the smoke and recovery tests about 3.
+
 ## Manage development through release
 
 Use **Projects → Add project** to register a GitHub repository, environments and running service URLs. Monitoring works without a coding agent. **Work, Changes, Releases and Health** separate draft requests, CI/PR evidence, deployed-commit verification and timestamped health observations.
