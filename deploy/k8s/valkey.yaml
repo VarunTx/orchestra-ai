@@ -1,0 +1,32 @@
+# Valkey provides Conductor's workflow execution lock only; nothing in it needs to persist.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redis
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: redis }
+  template:
+    metadata:
+      labels: { app: redis }
+    spec:
+      containers:
+        - name: valkey
+          image: valkey/valkey:8.1-alpine
+          args: [valkey-server, --save, '', --appendonly, 'no']
+          ports: [{ containerPort: 6379, name: redis }]
+          readinessProbe:
+            exec: { command: [valkey-cli, ping] }
+            periodSeconds: 5
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { memory: 128Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis
+spec:
+  selector: { app: redis }
+  ports: [{ port: 6379, targetPort: redis }]

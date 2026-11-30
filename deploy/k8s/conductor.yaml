@@ -1,0 +1,51 @@
+# Conductor OSS, the only workflow engine: scheduling, retries and execution state live here.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: conductor
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: conductor }
+  template:
+    metadata:
+      labels: { app: conductor }
+    spec:
+      containers:
+        - name: conductor
+          image: conductoross/conductor@sha256:d96e4bb8cef00e81de1607fa952d988e8cd7604d7a55ff2288c8feb2baec22da
+          env:
+            - { name: CONFIG_PROP, value: control-plane.properties }
+            - { name: REDIS_HOST, value: redis }
+            - { name: REDIS_PORT, value: '6379' }
+            - { name: JAVA_OPTS, value: -Xms256m -Xmx1024m }
+            - name: POSTGRES_PASSWORD
+              valueFrom: { secretKeyRef: { name: orchestra-ai-env, key: POSTGRES_PASSWORD } }
+          ports: [{ containerPort: 8080, name: http }]
+          startupProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 20
+            failureThreshold: 6
+          resources:
+            requests: { cpu: 250m, memory: 768Mi }
+            limits: { memory: 1536Mi }
+          volumeMounts:
+            - { name: config, mountPath: /app/config/control-plane.properties, subPath: control-plane.properties, readOnly: true }
+      volumes:
+        - name: config
+          configMap: { name: conductor-config }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: conductor
+spec:
+  selector: { app: conductor }
+  ports: [{ port: 8080, targetPort: http }]

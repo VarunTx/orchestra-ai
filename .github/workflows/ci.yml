@@ -47,3 +47,32 @@ jobs:
           path: docs/screenshots
       - run: docker compose down
         if: always()
+  kubernetes:
+    # The same stack on Kubernetes: deploy every service to a kind cluster, then run the
+    # real-engine smoke test and kill pods mid-work to check Conductor recovers.
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - run: pip install -r backend/requirements.txt
+      - uses: helm/kind-action@v1
+        with:
+          cluster_name: orchestra-ai
+      - run: sh deploy/k8s/kind-up.sh
+      - name: Smoke and recovery tests through a port-forward to the API
+        run: |
+          kubectl -n orchestra-ai port-forward svc/api 8000:8000 >/tmp/port-forward.log 2>&1 &
+          for _ in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/healthz >/dev/null && break; sleep 2; done
+          python scripts/smoke.py
+          python scripts/k8s_recovery.py
+      - name: Cluster state on failure
+        if: failure()
+        run: |
+          kubectl -n orchestra-ai get pods -o wide
+          kubectl -n orchestra-ai describe pods | tail -n 200
+          for d in conductor api workers web; do echo "--- $d"; kubectl -n orchestra-ai logs deployment/$d --tail=80 || true; done

@@ -1,0 +1,47 @@
+# The authenticated API gateway. It waits for Conductor before starting, as `depends_on` does in Compose.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: api }
+  template:
+    metadata:
+      labels: { app: api }
+    spec:
+      securityContext: { runAsNonRoot: true, runAsUser: 10001 }
+      initContainers:
+        - name: wait-for-conductor
+          image: orchestra-ai-backend:local
+          imagePullPolicy: IfNotPresent
+          command: [python, -c, "import time,urllib.request\nwhile True:\n  try:\n    urllib.request.urlopen('http://conductor:8080/health',timeout=3);break\n  except Exception:\n    time.sleep(3)"]
+      containers:
+        - name: api
+          image: orchestra-ai-backend:local
+          imagePullPolicy: IfNotPresent
+          envFrom: [{ secretRef: { name: orchestra-ai-env } }]
+          env:
+            - { name: CONDUCTOR_URL, value: http://conductor:8080/api }
+            - { name: DATABASE_HOST, value: postgres }
+            - { name: DATABASE_PORT, value: '5432' }
+          ports: [{ containerPort: 8000, name: http }]
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 20
+            failureThreshold: 6
+          resources:
+            requests: { cpu: 100m, memory: 192Mi }
+            limits: { memory: 512Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: api
+spec:
+  selector: { app: api }
+  ports: [{ port: 8000, targetPort: http }]

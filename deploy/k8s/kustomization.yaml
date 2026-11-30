@@ -1,0 +1,17 @@
+# The full Orchestra AI stack on Kubernetes. `deploy/k8s/kind-up.sh` creates the
+# `orchestra-ai-env` Secret (from .env) and the `conductor-config` ConfigMap (from
+# infra/conductor.properties) before applying this, so nothing secret lives in the repo.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: orchestra-ai
+resources:
+  - namespace.yaml
+  - postgres.yaml
+  - valkey.yaml
+  - conductor.yaml
+  - api.yaml
+  - workers.yaml
+  - web.yaml
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: orchestra-ai

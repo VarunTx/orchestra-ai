@@ -1,0 +1,27 @@
+# Task workers poll Conductor. Delivery is at-least-once: a worker killed mid-task is
+# recovered by the engine's timeout and retry, which `scripts/k8s_recovery.py` checks.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: workers
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: workers }
+  template:
+    metadata:
+      labels: { app: workers }
+    spec:
+      securityContext: { runAsNonRoot: true, runAsUser: 10001 }
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: workers
+          image: orchestra-ai-backend:local
+          imagePullPolicy: IfNotPresent
+          command: [python, -m, app.workers]
+          envFrom: [{ secretRef: { name: orchestra-ai-env } }]
+          env:
+            - { name: CONDUCTOR_URL, value: http://conductor:8080/api }
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { memory: 384Mi }
