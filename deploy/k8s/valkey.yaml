@@ -11,6 +11,8 @@ spec:
     metadata:
       labels: { app: redis }
     spec:
+      # Service env vars like POSTGRES_PORT=tcp://… would override the config; DNS names are enough.
+      enableServiceLinks: false
       containers:
         - name: valkey
           image: valkey/valkey:8.1-alpine

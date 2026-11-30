@@ -11,6 +11,8 @@ spec:
     metadata:
       labels: { app: conductor }
     spec:
+      # Service env vars like POSTGRES_PORT=tcp://… would override the config; DNS names are enough.
+      enableServiceLinks: false
       containers:
         - name: conductor
           image: conductoross/conductor@sha256:d96e4bb8cef00e81de1607fa952d988e8cd7604d7a55ff2288c8feb2baec22da

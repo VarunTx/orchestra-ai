@@ -12,6 +12,8 @@ spec:
     metadata:
       labels: { app: workers }
     spec:
+      # Service env vars like POSTGRES_PORT=tcp://… would override the config; DNS names are enough.
+      enableServiceLinks: false
       securityContext: { runAsNonRoot: true, runAsUser: 10001 }
       terminationGracePeriodSeconds: 30
       containers:

@@ -13,6 +13,8 @@ spec:
     metadata:
       labels: { app: postgres }
     spec:
+      # Service env vars like POSTGRES_PORT=tcp://… would override the config; DNS names are enough.
+      enableServiceLinks: false
       containers:
         - name: postgres
           image: postgres:16.6-alpine
